@@ -297,7 +297,7 @@ class MainActivity : Activity() {
             sides.indexOf(prefs.getInt(CaptureService.KEY_LIVE_SIDE, 0)).coerceAtLeast(0))
         val colorList = selector("Цвет главной стрелки", listOf("Зелёный", "Голубой", "Янтарный", "Розовый"),
             colors.indexOf(prefs.getInt(CaptureService.KEY_ARROW_COLOR, colors[0])).coerceAtLeast(0))
-        caption("Прозрачность стрелок")
+        caption("Непрозрачность стрелок")
         val opacity = slider(CaptureService.KEY_ARROW_ALPHA, 80, 100, 15)
         caption("Толщина стрелок")
         val width = slider(CaptureService.KEY_ARROW_WIDTH, 5, 14, 2)

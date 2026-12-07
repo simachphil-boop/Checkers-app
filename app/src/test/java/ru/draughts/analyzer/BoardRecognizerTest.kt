@@ -80,6 +80,13 @@ class BoardRecognizerTest {
     }
 
     @Test
+    fun recognizesThinKingRingsUsedByTheInteractiveBoard() {
+        val pieces = intArrayOfPieces(1 to -1, 3 to -2, 60 to 1, 62 to 2)
+        val result = checkNotNull(BoardRecognizer().recognize(draw(pieces, ringed = true)))
+        assertArrayEquals(pieces, result.pieces)
+    }
+
+    @Test
     fun rejectsUniformFramesAndAcceptsAnUnoccupiedBoard() {
         val recognizer = BoardRecognizer()
         assertNull(recognizer.recognize(PixelFrame(300, 450, IntArray(300 * 450))))
@@ -119,6 +126,7 @@ class BoardRecognizerTest {
         pieces: IntArray,
         custom: Boolean = false,
         subtleBoard: Boolean = false,
+        ringed: Boolean = false,
     ): PixelFrame {
         val width = 300
         val height = 450
@@ -135,12 +143,19 @@ class BoardRecognizerTest {
                 val lightSquare = (row + col) % 2 == 0
                 val boardColor = when {
                     subtleBoard && lightSquare -> 0xa67249
+                    ringed && lightSquare -> 0xe8ddc6
+                    ringed -> 0x57756b
                     lightSquare -> 0xf0cd91
                     else -> 0x9a663d
                 }
                 val piece = pieces[square]
+                val radius = kotlin.math.sqrt(radiusSquared)
                 val color = when {
                     piece == 0 || radiusSquared > 0.39 * 0.39 -> boardColor
+                    ringed && (abs(radius - 0.28) < 0.0175 ||
+                        (abs(piece) == 2 && abs(radius - 0.16) < 0.0175)) ->
+                        if (piece > 0) 0xb49e79 else 0x8ca19d
+                    ringed -> if (piece > 0) 0xf5eede else 0x19242b
                     abs(piece) == 2 && radiusSquared < 0.13 * 0.13 ->
                         if (custom) 0xc07d3b else if (piece > 0) 0x5c3030 else 0xe7d2a0
                     custom -> if (piece > 0) 0x334580 else 0x682b73

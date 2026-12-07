@@ -270,10 +270,19 @@ private fun fingerprint(frame: PixelFrame, bounds: BoardBounds, square: Int): Do
             at(frame, bounds, square, 0.5 + x * 0.105, 0.5 + y * 0.105)
         }
     }
-    val mid = meanColor(face)
+    val mid = medianColor(face)
     val inner = meanColor(center)
     val contrast = face.map { colorDistance(it, corner) / 3.0 }.sorted()[3]
-    val innerDeviation = center.map { colorDistance(it, mid) / 3.0 }.sortedDescending().take(4).average()
+    val centerDeviation = center.map { colorDistance(it, mid) / 3.0 }.sorted()[4]
+    val crownDeviation = compass.map { (x, y) ->
+        // Check adjacent radii because an antialiased king ring may be only one pixel wide.
+        maxOf(
+            colorDistance(at(frame, bounds, square, 0.5 + x * 0.145, 0.5 + y * 0.145), mid),
+            colorDistance(at(frame, bounds, square, 0.5 + x * 0.160, 0.5 + y * 0.160), mid),
+            colorDistance(at(frame, bounds, square, 0.5 + x * 0.175, 0.5 + y * 0.175), mid),
+        ) / 3.0
+    }.sorted()[3]
+    val innerDeviation = max(centerDeviation, crownDeviation)
     val ringDeviation = face.map { colorDistance(it, mid) / 3.0 }.average()
     return doubleArrayOf(
         ((mid shr 16) and 255).toDouble(), ((mid shr 8) and 255).toDouble(), (mid and 255).toDouble(),
@@ -330,4 +339,12 @@ private fun meanColor(samples: IntArray): Int {
         blue += sample and 255
     }
     return ((red / samples.size) shl 16) or ((green / samples.size) shl 8) or (blue / samples.size)
+}
+
+private fun medianColor(samples: IntArray): Int {
+    val middle = samples.size / 2
+    val channels = IntArray(3) { channel ->
+        samples.map { (it shr (channel * 8)) and 255 }.sorted()[middle]
+    }
+    return (channels[2] shl 16) or (channels[1] shl 8) or channels[0]
 }

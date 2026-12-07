@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.hardware.display.DisplayManager
@@ -29,6 +28,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
+import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
@@ -64,6 +64,8 @@ class CaptureService : Service() {
     private var alignmentSize = Point()
     private var pixels = IntArray(0)
     private var analysisInvalidated = true
+    private var scheduledRead = false
+    private var confirmation: Runnable? = null
 
     private val callback = object : MediaProjection.Callback() {
         override fun onStop() = fail("Захват экрана завершён")
@@ -199,10 +201,21 @@ class CaptureService : Service() {
 
     private fun consume(source: ImageReader) {
         if (closed || source !== reader) return
+        val now = SystemClock.elapsedRealtime()
+        val delay = FRAME_INTERVAL - (now - lastRead)
+        if (!calibrating && delay > 0) {
+            if (!scheduledRead) {
+                scheduledRead = true
+                worker.postDelayed({
+                    scheduledRead = false
+                    consume(source)
+                }, delay)
+            }
+            return
+        }
         try {
             source.acquireLatestImage()?.use { image ->
-                val now = SystemClock.elapsedRealtime()
-                if (calibrating || now - lastRead < FRAME_INTERVAL) return
+                if (calibrating) return
                 lastRead = now
                 if (Build.VERSION.SDK_INT < 34 && screenSize() != alignmentSize) {
                     worker.post {
@@ -224,20 +237,21 @@ class CaptureService : Service() {
     }
 
     private fun recognize(image: Image) {
+        clearConfirmation()
         val plane = image.planes.first()
         if (plane.pixelStride < 4) return
         val width = image.width
         val height = image.height
         if (pixels.size != width * height) pixels = IntArray(width * height)
-        val buffer = plane.buffer
+        val buffer = plane.buffer.order(ByteOrder.BIG_ENDIAN)
+        val stride = plane.pixelStride
         for (y in 0 until height) {
             var offset = y * plane.rowStride
+            val rowStart = y * width
             for (x in 0 until width) {
-                val red = buffer.get(offset).toInt() and 255
-                val green = buffer.get(offset + 1).toInt() and 255
-                val blue = buffer.get(offset + 2).toInt() and 255
-                pixels[y * width + x] = Color.rgb(red, green, blue)
-                offset += plane.pixelStride
+                val rgba = buffer.getInt(offset)
+                pixels[rowStart + x] = (rgba ushr 8) or 0xff000000.toInt()
+                offset += stride
             }
         }
         val sample = PixelFrame(width, height, pixels)
@@ -260,11 +274,22 @@ class CaptureService : Service() {
             return
         }
         val update = tracker.offer(result.pieces)
+        val unchanged = current?.pieces?.contentEquals(result.pieces) == true
         if (update != null) {
             current = update
             updateAnalysis()
-        } else if (current != null && !current!!.pieces.contentEquals(result.pieces)) {
-            if (!analysisInvalidated) {
+        } else if (!unchanged) {
+            // A static virtual display may produce no second buffer. Allow the latest sample
+            // to settle after a full read interval with no newer capture to replace it.
+            confirmation = Runnable {
+                if (!closed && !calibrating && detected === result) {
+                    tracker.offer(result.pieces)?.let {
+                        current = it
+                        updateAnalysis()
+                    }
+                }
+            }.also { worker.postDelayed(it, FRAME_INTERVAL + 120L) }
+            if (current != null && !analysisInvalidated) {
                 analysisInvalidated = true
                 generation.incrementAndGet()
                 showStatus("Проверяю изменение позиции…")
@@ -278,7 +303,13 @@ class CaptureService : Service() {
         }
     }
 
+    private fun clearConfirmation() {
+        confirmation?.let { worker.removeCallbacks(it) }
+        confirmation = null
+    }
+
     private fun missingBoard() {
+        clearConfirmation()
         failedReads++
         tracker.interrupt()
         if (failedReads < 2) return
@@ -335,6 +366,7 @@ class CaptureService : Service() {
     }
 
     private fun resetTracking() {
+        clearConfirmation()
         detected = null
         current = null
         failedReads = 0
@@ -377,6 +409,7 @@ class CaptureService : Service() {
     private fun selectBounds() {
         worker.post {
             calibrating = true
+            clearConfirmation()
             analysisInvalidated = true
             generation.incrementAndGet()
             ui.post {
@@ -420,6 +453,7 @@ class CaptureService : Service() {
                 return@post
             }
             calibrating = true
+            clearConfirmation()
             analysisInvalidated = true
             generation.incrementAndGet()
             ui.post {

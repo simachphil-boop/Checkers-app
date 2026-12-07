@@ -53,7 +53,7 @@ internal class CaptureOverlay(
         y = preferences.getInt(KEY_PANEL_Y, dp(40))
     }
     private var selection: SelectionView? = null
-    private var arrowsParams = params(full = true, touch = false)
+    private val arrowsParams = params(full = true, touch = false)
     private var details: List<Pair<String, Int>> = emptyList()
     private var expanded = false
 
@@ -194,7 +194,7 @@ internal class CaptureOverlay(
 
     private fun updateDetails() {
         status.text = details.take(if (expanded) 3 else 1).joinToString("\n") { (move, score) ->
-            val evaluation = if (abs(score) >= 9000) {
+            val evaluation = if (abs(score) >= 29_800) {
                 if (score > 0) "выигрыш" else "проигрыш"
             } else String.format(Locale.forLanguageTag("ru"), "%+.2f", score / 100f)
             "$move  $evaluation"
