@@ -25,13 +25,15 @@ class DraughtsEngine {
         val key: Long, val depth: Int, val score: Int, val bound: Bound, val move: Draughts.Move
     )
 
+    private data class CaptureResult(val from: Int, val to: Int, val captured: Long, val promotes: Boolean)
+
     private class Search(timeMillis: Long, val cancelled: () -> Boolean) {
         private val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeMillis)
         private val table = arrayOfNulls<Entry>(1 shl 14)
         private var nodes = 0
 
         fun analyze(board: IntArray, side: Int, maxDepth: Int): Analysis {
-            val moves = Draughts.generate(board, side)
+            val moves = searchMoves(board, side)
             if (moves.isEmpty() || cancelled()) return Analysis(emptyList(), 0, nodes)
             var ranked = moves.map { move ->
                 Variant(move, evaluate(Draughts.apply(board, move), side), listOf(move))
@@ -69,7 +71,7 @@ class DraughtsEngine {
                 ) return cached
             }
 
-            val moves = Draughts.generate(board, side)
+            val moves = searchMoves(board, side)
             if (moves.isEmpty()) return -MATE + ply
             // Extend compulsory captures at the horizon to evaluate the settled material.
             if (depth <= 0 && moves.first().captures.isEmpty()) return evaluate(board, side)
@@ -119,6 +121,16 @@ class DraughtsEngine {
         private fun checkTime() {
             if (System.nanoTime() - deadline >= 0 || Thread.currentThread().isInterrupted || cancelled()) {
                 throw SearchStopped
+            }
+        }
+
+        private fun searchMoves(board: IntArray, side: Int): List<Draughts.Move> {
+            val moves = Draughts.generate(board, side)
+            if (moves.size <= 1 || moves.none { it.captures.size > 1 }) return moves
+            // Different sequences can capture the same pieces, even returning to their origin.
+            return moves.distinctBy { move ->
+                val captured = move.captures.fold(0L) { mask, square -> mask or (1L shl square) }
+                CaptureResult(move.path.first(), move.path.last(), captured, move.promotes)
             }
         }
     }

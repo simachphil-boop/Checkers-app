@@ -47,6 +47,23 @@ class DraughtsTest {
         assertEquals(setOf("c3:e5:g7", "h2:f4"), moves.map { it.toString() }.toSet())
     }
 
+    @Test fun captureCanReturnToOriginAndEngineDoesNotRepeatEquivalentResults() {
+        val game = DraughtsGame()
+        val setup = listOf("c3-d4", "d6-c5", "d2-c3", "c5-b4", "a3:c5", "c7-d6", "d4-e5")
+        for (notation in setup) assertTrue(game.play(game.legalMoves().single { it.toString() == notation }))
+        val loops = game.legalMoves().filter { it.path.first() == it.path.last() }
+        assertEquals(setOf("d6:b4:d2:f4:d6", "d6:f4:d2:b4:d6"), loops.map { it.toString() }.toSet())
+        val board = game.board
+        assertArrayEquals(Draughts.apply(board, loops[0]), Draughts.apply(board, loops[1]))
+        val analysis = DraughtsEngine().analyze(board, game.side, maxDepth = 1)
+        val results = analysis.variants.map { Draughts.apply(board, it.move).toList() }
+        assertEquals(results.size, results.distinct().size)
+    }
+
+    @Test fun countsCompleteMovesFromInitialPositionToSixPlies() {
+        assertEquals(37_986L, perft(Draughts.initial(), Draughts.WHITE, 6))
+    }
+
     @Test fun thirdSamePositionEndsGameAndUndoRestoresPlay() {
         val game = DraughtsGame(board("a1" to Draughts.WHITE_KING, "h2" to Draughts.BLACK_KING))
         repeat(2) {
@@ -58,6 +75,36 @@ class DraughtsTest {
         assertTrue(game.legalMoves().isEmpty())
         assertTrue(game.undo())
         assertEquals(DraughtsGame.Outcome.IN_PROGRESS, game.outcome())
+    }
+
+    @Test fun regulationDrawCanBeClaimedAfterFiveMovesWithOneKingEach() {
+        val game = DraughtsGame(board("a1" to Draughts.WHITE_KING, "h2" to Draughts.BLACK_KING))
+        val moves = listOf("a1-b2", "h2-g1", "b2-c3", "g1-h2", "c3-b4", "h2-g1", "b4-a5", "g1-h2", "a5-b6")
+        for (notation in moves) {
+            assertFalse(game.regulationDrawAvailable())
+            assertTrue(game.play(game.legalMoves().single { it.toString() == notation }))
+        }
+        assertTrue(game.regulationDrawAvailable())
+        assertTrue(game.claimRegulationDraw())
+        assertEquals(DraughtsGame.Outcome.DRAW_REGULATION, game.outcome())
+    }
+
+    @Test fun thirtyUninterruptedKingPliesAreDrawn() {
+        val game = DraughtsGame(board("a1" to Draughts.WHITE_KING, "h2" to Draughts.BLACK_KING))
+        val seen = hashSetOf(game.board.toList() to game.side)
+        repeat(30) {
+            val board = game.board
+            val side = game.side
+            val move = game.legalMoves().first { candidate ->
+                val next = Draughts.apply(board, candidate)
+                val reply = Draughts.legalMoves(next, -side)
+                val key = next.toList() to -side
+                candidate.captures.isEmpty() && reply.isNotEmpty() &&
+                    reply.first().captures.isEmpty() && seen.add(key)
+            }
+            assertTrue(game.play(move))
+        }
+        assertEquals(DraughtsGame.Outcome.DRAW_KING_MOVES, game.outcome())
     }
 
     @Test fun stalematedSideLoses() {
@@ -101,5 +148,12 @@ class DraughtsTest {
 
     private fun board(vararg positions: Pair<String, Int>): IntArray = IntArray(64).apply {
         for ((square, piece) in positions) this[Draughts.index(square)] = piece
+    }
+
+    private fun perft(board: IntArray, side: Int, depth: Int): Long {
+        if (depth == 0) return 1
+        val moves = Draughts.legalMoves(board, side)
+        if (depth == 1) return moves.size.toLong()
+        return moves.sumOf { perft(Draughts.apply(board, it), -side, depth - 1) }
     }
 }

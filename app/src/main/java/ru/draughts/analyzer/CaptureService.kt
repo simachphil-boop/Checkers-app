@@ -84,8 +84,11 @@ class CaptureService : Service() {
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == KEY_LIVE_SIDE) {
             worker.post {
-                sideOverride = preferences.getInt(KEY_LIVE_SIDE, 0)
-                updateAnalysis()
+                val selected = preferences.getInt(KEY_LIVE_SIDE, 0)
+                if (sideOverride != selected) {
+                    sideOverride = selected
+                    updateAnalysis()
+                }
             }
         } else {
             overlay?.refreshStyle()
@@ -322,6 +325,7 @@ class CaptureService : Service() {
     }
 
     private fun updateAnalysis() {
+        if (closed) return
         val token = generation.incrementAndGet()
         val position = current ?: return
         val board = detected ?: return
@@ -542,8 +546,9 @@ class CaptureService : Service() {
         preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         overlay?.close()
         overlay = null
-        search.shutdownNow()
         worker.post {
+            clearConfirmation()
+            search.shutdownNow()
             projection?.unregisterCallback(callback)
             display?.release()
             reader?.close()
