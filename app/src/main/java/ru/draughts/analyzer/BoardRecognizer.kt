@@ -255,9 +255,13 @@ private fun at(frame: PixelFrame, bounds: BoardBounds, square: Int, x: Double, y
 }
 
 private fun fingerprint(frame: PixelFrame, bounds: BoardBounds, square: Int): DoubleArray {
-    val corner = meanColor(intArrayOf(
+    val background = medianColor(intArrayOf(
         at(frame, bounds, square, 0.11, 0.11), at(frame, bounds, square, 0.88, 0.11),
         at(frame, bounds, square, 0.11, 0.88), at(frame, bounds, square, 0.88, 0.88),
+        at(frame, bounds, square, 0.32, 0.11), at(frame, bounds, square, 0.68, 0.11),
+        at(frame, bounds, square, 0.32, 0.88), at(frame, bounds, square, 0.68, 0.88),
+        at(frame, bounds, square, 0.11, 0.32), at(frame, bounds, square, 0.11, 0.68),
+        at(frame, bounds, square, 0.88, 0.32), at(frame, bounds, square, 0.88, 0.68),
     ))
     val face = IntArray(8) { i ->
         val (x, y) = compass[i]
@@ -272,7 +276,12 @@ private fun fingerprint(frame: PixelFrame, bounds: BoardBounds, square: Int): Do
     }
     val mid = medianColor(face)
     val inner = meanColor(center)
-    val contrast = face.map { colorDistance(it, corner) / 3.0 }.sorted()[3]
+    // Separate a filled face from several intersecting narrow arrowheads. Individual
+    // samples can differ strongly from the square while the median remains its color.
+    val contrast = min(
+        colorDistance(mid, background) / 3.0,
+        face.map { colorDistance(it, background) / 3.0 }.sorted()[3],
+    )
     val centerDeviation = center.map { colorDistance(it, mid) / 3.0 }.sorted()[4]
     val crownDeviation = compass.map { (x, y) ->
         // Check adjacent radii because an antialiased king ring may be only one pixel wide.

@@ -8,6 +8,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertNotNull
 import org.junit.Test
+import java.io.File
 import java.util.regex.Pattern
 
 class ProjectionSmokeTest {
@@ -28,14 +29,20 @@ class ProjectionSmokeTest {
             }
             val capture = device.wait(Until.findObject(captureButton), 5_000)
             checkNotNull(capture) { "Нет кнопки захвата экрана" }.click()
-            val proceed = device.wait(Until.findObject(By.text("Продолжить")), 5_000)
+            val proceed = device.wait(
+                Until.findObject(By.res("android", "button1").pkg(context.packageName)),
+                5_000
+            ) ?: device.findObject(By.text(Pattern.compile("(?iu)продолжить")))
             checkNotNull(proceed) { "Нет подтверждения режима анализа" }.click()
 
-            val systemConsent = Pattern.compile("(?i)start now|share screen|allow|начать|поделиться экраном")
+            val systemConsent = Pattern.compile(
+                "(?iu)start( now| recording| casting)?|share( screen)?|allow|начать( сейчас| запись)?|поделиться( экраном)?|разрешить"
+            )
             val allow = device.wait(
                 Until.findObject(By.pkg("com.android.systemui").text(systemConsent)),
                 10_000
             ) ?: device.findObject(By.res("android", "button1").pkg("com.android.systemui"))
+                ?: device.findObject(By.res("com.android.systemui", "permission_allow_button"))
             checkNotNull(allow) { "Android не показал системный диалог MediaProjection" }.click()
 
             device.findObject(scrollSelector)?.scroll(Direction.UP, 1f)
@@ -51,6 +58,10 @@ class ProjectionSmokeTest {
             tapSquare(0, 3)
             tapSquare(1, 4)
             assertNotNull("После a3-b4 оверлей не обновился до хода чёрных", recommendation(device, 6))
+        } catch (failure: Throwable) {
+            runCatching { device.takeScreenshot(File(context.cacheDir, "projection-smoke.png")) }
+            runCatching { device.dumpWindowHierarchy(File(context.cacheDir, "projection-smoke.xml")) }
+            throw failure
         } finally {
             CaptureService.stop(context)
         }
