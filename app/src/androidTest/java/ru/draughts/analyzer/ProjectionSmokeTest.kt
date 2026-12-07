@@ -59,8 +59,25 @@ class ProjectionSmokeTest {
             tapSquare(1, 4)
             assertNotNull("После a3-b4 оверлей не обновился до хода чёрных", recommendation(device, 6))
         } catch (failure: Throwable) {
-            runCatching { device.takeScreenshot(File(context.cacheDir, "projection-smoke.png")) }
-            runCatching { device.dumpWindowHierarchy(File(context.cacheDir, "projection-smoke.xml")) }
+            val screenshot = File(context.cacheDir, "projection-smoke.png")
+            val hierarchy = File(context.cacheDir, "projection-smoke.xml")
+            runCatching { device.takeScreenshot(screenshot) }
+            runCatching { device.dumpWindowHierarchy(hierarchy) }
+            runCatching {
+                val visibleLabels = Regex("(?:text|content-desc)=\"([^\"]+)\"")
+                    .findAll(hierarchy.readText()).map { it.groupValues[1] }.distinct().take(24)
+                val projection = device.executeShellCommand("dumpsys media_projection").trim()
+                failure.addSuppressed(AssertionError("Видимые элементы: ${visibleLabels.joinToString(" | ")}\n$projection"))
+            }
+            for (file in listOf(screenshot, hierarchy)) {
+                if (file.exists()) {
+                    runCatching {
+                        device.executeShellCommand(
+                            "run-as ${context.packageName} cat cache/${file.name} > /data/local/tmp/${file.name}"
+                        )
+                    }
+                }
+            }
             throw failure
         } finally {
             CaptureService.stop(context)

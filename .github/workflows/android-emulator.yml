@@ -39,8 +39,9 @@ jobs:
             status=0;
             ./gradlew --no-daemon connectedDebugAndroidTest || status=$?;
             if [ "$status" -ne 0 ]; then mkdir -p app/build/projection-diagnostics;
-            adb exec-out run-as ru.draughts.analyzer cat cache/projection-smoke.png > app/build/projection-diagnostics/screen.png || true;
-            adb exec-out run-as ru.draughts.analyzer cat cache/projection-smoke.xml > app/build/projection-diagnostics/hierarchy.xml || true;
+            adb pull /data/local/tmp/projection-smoke.png app/build/projection-diagnostics/screen.png || true;
+            adb pull /data/local/tmp/projection-smoke.xml app/build/projection-diagnostics/hierarchy.xml || true;
+            adb logcat -d -s AndroidRuntime MediaProjectionManagerService MediaProjectionService ActivityManager > app/build/projection-diagnostics/logcat.txt || true;
             fi;
             exit "$status"
       - uses: actions/upload-artifact@v4
