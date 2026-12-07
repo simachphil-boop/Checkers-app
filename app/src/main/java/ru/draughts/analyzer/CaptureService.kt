@@ -26,6 +26,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.WindowManager
 import android.widget.Toast
 import java.nio.ByteOrder
@@ -261,6 +262,12 @@ class CaptureService : Service() {
         frame = sample
         val lock = explicitRotation ?: knownRotation
         val result = recognizer.recognize(sample, manual, lock, style)
+        if (Log.isLoggable(LOG_TAG, Log.DEBUG)) {
+            val recognized = result?.let { board ->
+                "${board.bounds}, orientation=${board.orientationKnown}, white=${board.pieces.count { it > 0 }}, black=${board.pieces.count { it < 0 }}"
+            } ?: "no board"
+            Log.d(LOG_TAG, "${width}×${height}: $recognized")
+        }
         if (result == null) {
             missingBoard()
             return
@@ -345,6 +352,7 @@ class CaptureService : Service() {
                 val result = DraughtsEngine().analyze(pieces, side, timeMillis = 380L,
                     cancelled = { closed || generation.get() != token })
                 if (closed || generation.get() != token) return@submit
+                if (Log.isLoggable(LOG_TAG, Log.DEBUG)) Log.d(LOG_TAG, "Variants: ${result.variants.size}, side: $side")
                 ui.post {
                     if (generation.get() == token) {
                         overlay?.result(geometry, board.rotated, result.variants.map { it.move.path },
@@ -366,6 +374,7 @@ class CaptureService : Service() {
     )
 
     private fun showStatus(message: String) {
+        if (Log.isLoggable(LOG_TAG, Log.DEBUG)) Log.d(LOG_TAG, message)
         ui.post { overlay?.status(message) }
     }
 
@@ -583,6 +592,7 @@ class CaptureService : Service() {
         private const val ACTION_STOP = "ru.draughts.analyzer.STOP"
         private const val EXTRA_RESULT = "projection.result"
         private const val EXTRA_DATA = "projection.data"
+        private const val LOG_TAG = "DraughtsCapture"
         private const val CHANNEL_ID = "board_capture"
         private const val NOTIFICATION_ID = 30
         private const val FRAME_INTERVAL = 320L

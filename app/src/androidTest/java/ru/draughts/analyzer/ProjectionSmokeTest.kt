@@ -1,6 +1,10 @@
 package ru.draughts.analyzer
 
+import android.app.UiAutomation
 import android.content.Intent
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
@@ -8,7 +12,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertNotNull
 import org.junit.Test
-import java.io.File
+import java.io.ByteArrayOutputStream
 import java.util.regex.Pattern
 
 class ProjectionSmokeTest {
@@ -17,6 +21,7 @@ class ProjectionSmokeTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
+        device.executeShellCommand("setprop log.tag.DraughtsCapture DEBUG")
         // The emulator grants the analyzer's overlay AppOp. MediaProjection still uses the real dialog.
         device.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -59,28 +64,32 @@ class ProjectionSmokeTest {
             tapSquare(1, 4)
             assertNotNull("После a3-b4 оверлей не обновился до хода чёрных", recommendation(device, 6))
         } catch (failure: Throwable) {
-            val screenshot = File(context.cacheDir, "projection-smoke.png")
-            val hierarchy = File(context.cacheDir, "projection-smoke.xml")
-            runCatching { device.takeScreenshot(screenshot) }
-            runCatching { device.dumpWindowHierarchy(hierarchy) }
+            val automation = instrumentation.uiAutomation
             runCatching {
+                val hierarchy = ByteArrayOutputStream().also(device::dumpWindowHierarchy).toByteArray()
                 val visibleLabels = Regex("(?:text|content-desc)=\"([^\"]+)\"")
-                    .findAll(hierarchy.readText()).map { it.groupValues[1] }.distinct().take(24)
-                val projection = device.executeShellCommand("dumpsys media_projection").trim()
-                failure.addSuppressed(AssertionError("Видимые элементы: ${visibleLabels.joinToString(" | ")}\n$projection"))
-            }
-            for (file in listOf(screenshot, hierarchy)) {
-                if (file.exists()) {
-                    runCatching {
-                        device.executeShellCommand(
-                            "run-as ${context.packageName} cat cache/${file.name} > /data/local/tmp/${file.name}"
-                        )
-                    }
-                }
+                    .findAll(hierarchy.decodeToString()).map { it.groupValues[1] }.distinct().take(24)
+                Log.e("CheckersProjectionTest", "Видимые элементы: ${visibleLabels.joinToString(" | ")}")
+                sendDiagnostic(automation, "projection-smoke.xml", hierarchy)
+            }.onFailure { Log.w("CheckersProjectionTest", "Не удалось сохранить дерево экрана", it) }
+            runCatching {
+                device.executeShellCommand("screencap -p /data/local/tmp/projection-smoke.png")
+            }.onFailure { Log.w("CheckersProjectionTest", "Не удалось сохранить снимок экрана", it) }
+            runCatching {
+                Log.e("CheckersProjectionTest", device.executeShellCommand("dumpsys media_projection").trim())
             }
             throw failure
         } finally {
             CaptureService.stop(context)
+        }
+    }
+
+    private fun sendDiagnostic(automation: UiAutomation, filename: String, data: ByteArray) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val streams = automation.executeShellCommandRw("cat > /data/local/tmp/$filename")
+        ParcelFileDescriptor.AutoCloseInputStream(streams[0]).use { stdout ->
+            ParcelFileDescriptor.AutoCloseOutputStream(streams[1]).use { stdin -> stdin.write(data) }
+            stdout.readBytes()
         }
     }
 
