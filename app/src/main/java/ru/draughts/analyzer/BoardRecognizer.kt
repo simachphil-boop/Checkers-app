@@ -265,7 +265,8 @@ private fun fingerprint(frame: PixelFrame, bounds: BoardBounds, square: Int): Do
     ))
     val face = IntArray(8) { i ->
         val (x, y) = compass[i]
-        at(frame, bounds, square, 0.5 + x * 0.25, 0.5 + y * 0.25)
+        // Stay inside the decorative outer rim when capture scaling offsets the grid slightly.
+        at(frame, bounds, square, 0.5 + x * 0.215, 0.5 + y * 0.215)
     }
     val center = IntArray(9) { i ->
         if (i == 8) at(frame, bounds, square, 0.5, 0.5)

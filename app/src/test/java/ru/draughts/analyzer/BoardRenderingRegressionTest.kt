@@ -9,6 +9,8 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 
 class BoardRenderingRegressionTest {
+    private val bounds = BoardBounds(24, 140, 488)
+
     @Test
     fun recognizesPositionsWithOverlappingGuidanceArrows() {
         val recognizer = BoardRecognizer()
@@ -21,12 +23,19 @@ class BoardRenderingRegressionTest {
         }
     }
 
+    @Test
+    fun recognizesDarkPiecesWhenGridIsOffsetNearDecorativeRim() {
+        val initial = Draughts.initial()
+        val offsetBounds = bounds.copy(left = bounds.left - 2, top = bounds.top - 1)
+        val board = checkNotNull(BoardRecognizer().recognize(render(initial, 1), manual = offsetBounds))
+        assertArrayEquals(initial, board.pieces)
+    }
+
     private fun render(pieces: IntArray, side: Int): PixelFrame {
         val width = 540
         val height = 960
-        val left = 24
-        val top = 140
-        val cell = 61
+        val (left, top, size) = bounds
+        val cell = size / 8
         val pixels = IntArray(width * height) { 0x141e24 }
         for (index in pieces.indices) {
             val row = index / 8
