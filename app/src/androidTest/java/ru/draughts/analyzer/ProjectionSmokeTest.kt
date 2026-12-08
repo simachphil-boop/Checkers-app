@@ -28,11 +28,11 @@ class ProjectionSmokeTest {
         try {
             val captureButton = By.text("Анализ экрана").pkg(context.packageName)
             val scrollSelector = By.clazz("android.widget.ScrollView").pkg(context.packageName)
-            if (!device.wait(Until.hasObject(captureButton), 3_000)) {
-                val scrollView = device.findObject(scrollSelector)
-                scrollView?.scroll(Direction.DOWN, 0.4f)
+            val visibleCapture = device.wait(Until.findObject(captureButton), 6_000)
+            val capture = visibleCapture ?: run {
+                device.findObject(scrollSelector)?.scroll(Direction.DOWN, 0.6f)
+                device.wait(Until.findObject(captureButton), 5_000)
             }
-            val capture = device.wait(Until.findObject(captureButton), 5_000)
             checkNotNull(capture) { "Нет кнопки захвата экрана" }.click()
             val proceed = device.wait(
                 Until.findObject(By.res("android", "button1").pkg(context.packageName)),
@@ -50,10 +50,16 @@ class ProjectionSmokeTest {
                 ?: device.findObject(By.res("com.android.systemui", "permission_allow_button"))
             checkNotNull(allow) { "Android не показал системный диалог MediaProjection" }.click()
 
-            device.findObject(scrollSelector)?.scroll(Direction.UP, 1f)
+            val boardSelector = By.desc("Шашечная доска")
+            if (visibleCapture == null) {
+                val visibleBoard = device.wait(Until.findObject(boardSelector), 3_000)?.visibleBounds
+                if (visibleBoard == null || visibleBoard.height() + 4 < visibleBoard.width()) {
+                    device.findObject(scrollSelector)?.scroll(Direction.UP, 1f)
+                }
+            }
             assertNotNull("Оверлей не показал ход белых с захваченной начальной доски", recommendation(device, 3))
 
-            val board = device.wait(Until.findObject(By.desc("Шашечная доска")), 5_000)
+            val board = device.wait(Until.findObject(boardSelector), 5_000)
             val bounds = checkNotNull(board) { "Не видно интерактивной доски" }.visibleBounds
             fun tapSquare(file: Int, rank: Int) {
                 val x = bounds.left + ((file + 0.5f) * bounds.width() / 8).toInt()

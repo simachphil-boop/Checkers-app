@@ -58,6 +58,7 @@ class MainActivity : Activity() {
             }
         })
         root.addView(label("Шашечный анализатор", 25))
+        root.addView(row("Анализ экрана" to ::startCapture, "Остановить" to { CaptureService.stop(this) }))
         status = label("", 16)
         root.addView(status)
         boardView = BoardView().apply {
@@ -73,7 +74,6 @@ class MainActivity : Activity() {
         root.addView(controls)
         result = label("", 16).apply { setTextIsSelectable(true) }
         root.addView(result)
-        root.addView(row("Анализ экрана" to ::startCapture, "Остановить" to { CaptureService.stop(this) }))
         root.addView(row("Настройки анализа" to ::showSettings))
         refreshControls()
         update()
